@@ -1,31 +1,28 @@
 'use client';
-import Head from 'next/head';
+import Container from '@mui/material/Container';
+import Typography from '@mui/material/Typography';
 import SchoolsList from '@/components/SchoolsList';
 import { School } from '@/types/school';
 import { useEffect, useState } from 'react';
 
-
 export default function Home() {
   const [schools, setSchools] = useState<School[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const loadSchoolsData = async () => {
       try {
-        const apiUrl = '/api/schools';
-
-        const response = await fetch(apiUrl);
+        const response = await fetch('/api/schools');
         if (!response.ok) {
           throw new Error(`Failed to fetch schools data: ${response.status}`);
         }
         const result = await response.json();
-        const data = result.data || result;
-        setSchools(data);
-        setLoading(false);
-      } catch (err: any) {
+        setSchools(result.data || result);
+      } catch (err) {
         console.error('Error loading schools:', err);
-        setError(err.message);
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
         setLoading(false);
       }
     };
@@ -34,21 +31,21 @@ export default function Home() {
   }, []);
 
   return (
-    <>
-      <Head>
-        <title>Summer & Winter Schools</title>
-        <meta name="description" content="List of summer and winter schools" />
-      </Head>
+    <Container component="main" maxWidth="md" sx={{ px: { xs: 2, sm: 3 }, pb: 8 }}>
+      <header>
+        <Typography
+          variant="h1"
+          sx={{ fontSize: { xs: '2.1rem', sm: '3rem' }, lineHeight: 1.05, pt: { xs: 4, sm: 7 } }}
+        >
+          Summer & Winter Schools
+        </Typography>
+        <Typography color="text.secondary" sx={{ mt: 1.5, mb: 3, maxWidth: '58ch', fontSize: { sm: '1.1rem' } }}>
+          Schools in AI, machine learning and language technology for students and researchers, with dates,
+          venues and application deadlines. The list is refreshed every week.
+        </Typography>
+      </header>
 
-      <main style={{ padding: '2rem' }}>
-        <h1 style={{ marginBottom: '1rem' }}>Summer & Winter Schools</h1>
-
-        <SchoolsList
-          initialSchools={schools}
-          loading={loading}
-          error={error}
-        />
-      </main>
-    </>
+      <SchoolsList initialSchools={schools} loading={loading} error={error} />
+    </Container>
   );
 }

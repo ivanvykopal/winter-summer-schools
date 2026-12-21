@@ -1,217 +1,238 @@
+'use client';
+
+import { useState } from 'react';
+import Badge from '@mui/material/Badge';
 import Box from '@mui/material/Box';
-import TextField from '@mui/material/TextField';
-import MenuItem from '@mui/material/MenuItem';
-import Select from '@mui/material/Select';
-import FormControl from '@mui/material/FormControl';
-import InputLabel from '@mui/material/InputLabel';
-import Grid from '@mui/material/Grid';
-import Typography from '@mui/material/Typography';
-import Paper from '@mui/material/Paper';
-import { Search, CalendarMonth, Sort } from '@mui/icons-material';
+import Button from '@mui/material/Button';
+import Collapse from '@mui/material/Collapse';
+import Drawer from '@mui/material/Drawer';
+import IconButton from '@mui/material/IconButton';
 import InputAdornment from '@mui/material/InputAdornment';
+import MenuItem from '@mui/material/MenuItem';
+import Stack from '@mui/material/Stack';
+import TextField from '@mui/material/TextField';
+import ToggleButton from '@mui/material/ToggleButton';
+import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
+import Typography from '@mui/material/Typography';
+import {
+  AcUnit,
+  CalendarMonth,
+  Clear,
+  Close,
+  Search,
+  Tune,
+  WbSunny,
+} from '@mui/icons-material';
+import { colors } from '@/app/theme';
+import type { RegistrationStatus, Season } from '@/lib/schools';
 
 export type Filters = {
-  name: string;
-  registrationStatus: string;
+  query: string;
+  season: Season | 'all';
+  status: RegistrationStatus | 'all';
   startDateFrom: string;
   startDateTo: string;
   deadlineBefore: string;
   sortOrder: 'asc' | 'desc';
 };
 
-type Props = {
-  filters: Filters;
-  onChange: (newFilters: Filters) => void;
+export const defaultFilters: Filters = {
+  query: '',
+  season: 'all',
+  status: 'all',
+  startDateFrom: '',
+  startDateTo: '',
+  deadlineBefore: '',
+  sortOrder: 'asc',
 };
 
-export default function Filter({
-  filters,
-  onChange,
-}: Props) {
-  const update = (key: keyof Filters, value: string) => {
-    onChange({ ...filters, [key]: value });
-  };
+/** Number of filters (besides the search text and sort order) that narrow the list. */
+export function activeFilterCount(filters: Filters): number {
+  return [
+    filters.season !== 'all',
+    filters.status !== 'all',
+    filters.startDateFrom !== '',
+    filters.startDateTo !== '',
+    filters.deadlineBefore !== '',
+  ].filter(Boolean).length;
+}
+
+type Props = {
+  filters: Filters;
+  onChange: (filters: Filters) => void;
+  resultCount: number;
+};
+
+type ControlProps = Pick<Props, 'filters'> & { update: <K extends keyof Filters>(key: K, value: Filters[K]) => void };
+
+function SeasonToggle({ filters, update, fullWidth }: ControlProps & { fullWidth?: boolean }) {
+  return (
+    <ToggleButtonGroup
+      exclusive
+      size="small"
+      fullWidth={fullWidth}
+      aria-label="Season"
+      value={filters.season}
+      onChange={(_, value: Filters['season'] | null) => value && update('season', value)}
+    >
+      <ToggleButton value="all">All</ToggleButton>
+      <ToggleButton value="summer"><WbSunny sx={{ fontSize: 16 }} />Summer</ToggleButton>
+      <ToggleButton value="winter"><AcUnit sx={{ fontSize: 16 }} />Winter</ToggleButton>
+    </ToggleButtonGroup>
+  );
+}
+
+function StatusSelect({ filters, update }: ControlProps) {
+  return (
+    <TextField
+      select
+      size="small"
+      label="Registration"
+      value={filters.status}
+      onChange={(e) => update('status', e.target.value as Filters['status'])}
+      sx={{ minWidth: 170 }}
+    >
+      <MenuItem value="all">Any status</MenuItem>
+      <MenuItem value="open">Open</MenuItem>
+      <MenuItem value="closed">Closed</MenuItem>
+      <MenuItem value="unknown">Not announced</MenuItem>
+    </TextField>
+  );
+}
+
+function DateFields({ filters, update }: ControlProps) {
+  const field = (key: 'startDateFrom' | 'startDateTo' | 'deadlineBefore', label: string) => (
+    <TextField
+      type="date"
+      size="small"
+      label={label}
+      fullWidth
+      value={filters[key]}
+      onChange={(e) => update(key, e.target.value)}
+      slotProps={{ inputLabel: { shrink: true } }}
+    />
+  );
+  return (
+    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+      {field('startDateFrom', 'Takes place from')}
+      {field('startDateTo', 'Takes place until')}
+      {field('deadlineBefore', 'Deadline on or before')}
+    </Stack>
+  );
+}
+
+export default function Filter({ filters, onChange, resultCount }: Props) {
+  const [datesOpen, setDatesOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const update: ControlProps['update'] = (key, value) => onChange({ ...filters, [key]: value });
+  const active = activeFilterCount(filters);
+  const datesActive = filters.startDateFrom || filters.startDateTo || filters.deadlineBefore;
+  const controls = { filters, update };
 
   return (
-    <Paper
-      elevation={2}
-      sx={{
-        p: 3,
-        borderRadius: 2,
-        backgroundColor: '#fff'
-      }}
-    >
-      <Grid container spacing={3}>
-        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-          <TextField
-            fullWidth
-            label="School Name"
-            placeholder='e.g. "Quantum"'
-            value={filters.name}
-            onChange={(e) => update('name', e.target.value)}
-            InputProps={{
+    <>
+      <Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: 'center', flexWrap: { md: 'wrap' } }}>
+        <TextField
+          size="small"
+          placeholder="Search by name or place"
+          value={filters.query}
+          onChange={(e) => update('query', e.target.value)}
+          sx={{ flex: 1, minWidth: { md: 240 } }}
+          slotProps={{
+            htmlInput: { 'aria-label': 'Search by name or place' },
+            input: {
               startAdornment: (
                 <InputAdornment position="start">
-                  <Search sx={{ color: '#666' }} />
+                  <Search sx={{ color: colors.muted }} />
                 </InputAdornment>
               ),
-            }}
-            sx={{
-              '& .MuiOutlinedInput-root': {
-                '&:hover fieldset': {
-                  borderColor: '#1976d2',
-                },
-              },
-            }}
-          />
-        </Grid>
-
-        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-          <FormControl fullWidth>
-            <InputLabel id="status-label" shrink>Registration Status</InputLabel>
-            <Select
-              labelId="status-label"
-              label="Registration Status"
-              value={filters.registrationStatus}
-              onChange={(e) => update('registrationStatus', e.target.value)}
-              displayEmpty
-              notched
-              sx={{
-                '& .MuiOutlinedInput-notchedOutline': {
-                  borderColor: 'rgba(0, 0, 0, 0.23)',
-                },
-                '&:hover .MuiOutlinedInput-notchedOutline': {
-                  borderColor: '#1976d2',
-                },
-                '& .MuiSelect-select': {
-                  minWidth: '100%',
-                },
-                width: '200px',
-              }}
-            >
-              <MenuItem value="all">All</MenuItem>
-              <MenuItem value="open">Open</MenuItem>
-              <MenuItem value="closed">Closed</MenuItem>
-            </Select>
-          </FormControl>
-        </Grid>
-
-        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-          <FormControl fullWidth>
-            <InputLabel id="sort-label">Sort by Start Date</InputLabel>
-            <Select
-              labelId="sort-label"
-              label="Sort by Start Date"
-              value={filters.sortOrder}
-              onChange={(e) => update('sortOrder', e.target.value)}
-              startAdornment={
-                <InputAdornment position="start">
-                  <Sort sx={{ color: '#666', ml: 1 }} />
+              endAdornment: filters.query && (
+                <InputAdornment position="end">
+                  <IconButton size="small" aria-label="Clear search" onClick={() => update('query', '')}>
+                    <Clear fontSize="small" />
+                  </IconButton>
                 </InputAdornment>
-              }
-              sx={{
-                '& .MuiOutlinedInput-notchedOutline': {
-                  borderColor: 'rgba(0, 0, 0, 0.23)',
-                },
-                '&:hover .MuiOutlinedInput-notchedOutline': {
-                  borderColor: '#1976d2',
-                },
-              }}
-            >
-              <MenuItem value="asc">Earliest → Latest</MenuItem>
-              <MenuItem value="desc">Latest → Earliest</MenuItem>
-            </Select>
-          </FormControl>
-        </Grid>
+              ),
+            },
+          }}
+        />
 
-        <Grid size={{ xs: 12 }}>
-          <Box
-            sx={{
-              p: 2,
-              backgroundColor: '#f5f5f5',
-              borderRadius: 1,
-              border: '1px solid #e0e0e0'
-            }}
+        <Box sx={{ display: { xs: 'none', md: 'contents' } }}>
+          <SeasonToggle {...controls} />
+          <StatusSelect {...controls} />
+          <Button
+            variant={datesActive ? 'contained' : 'outlined'}
+            color={datesActive ? 'primary' : 'inherit'}
+            startIcon={<CalendarMonth />}
+            aria-expanded={datesOpen}
+            onClick={() => setDatesOpen((open) => !open)}
+            sx={datesActive ? undefined : { borderColor: colors.line, bgcolor: colors.paper }}
           >
-            <Typography
-              variant="subtitle2"
-              sx={{
-                mb: 2,
-                fontWeight: 600,
-                color: '#555',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 1
-              }}
-            >
-              <CalendarMonth sx={{ fontSize: 20 }} />
-              Date Filters
+            Dates
+          </Button>
+        </Box>
+
+        <Badge badgeContent={active} color="primary" sx={{ display: { md: 'none' } }}>
+          <Button
+            variant="outlined"
+            color="inherit"
+            startIcon={<Tune />}
+            onClick={() => setDrawerOpen(true)}
+            sx={{ borderColor: colors.line, bgcolor: colors.paper, height: 40 }}
+          >
+            Filters
+          </Button>
+        </Badge>
+      </Stack>
+
+      <Collapse in={datesOpen} sx={{ display: { xs: 'none', md: 'block' } }}>
+        <Box sx={{ pt: 2 }}>
+          <DateFields {...controls} />
+        </Box>
+      </Collapse>
+
+      <Drawer
+        anchor="bottom"
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        slotProps={{ paper: { sx: { borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: '90dvh' } } }}
+      >
+        <Stack spacing={3} sx={{ p: 2.5, pb: 'calc(20px + env(safe-area-inset-bottom))' }}>
+          <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+            <Typography variant="h6" component="h2" sx={{ fontFamily: 'var(--font-display)' }}>
+              Filters
             </Typography>
+            <IconButton aria-label="Close filters" onClick={() => setDrawerOpen(false)}>
+              <Close />
+            </IconButton>
+          </Stack>
 
-            <Grid container spacing={2}>
-              <Grid size={{ xs: 12, sm: 4 }}>
-                <TextField
-                  type="date"
-                  label="Start Date From"
-                  fullWidth
-                  InputLabelProps={{ shrink: true }}
-                  value={filters.startDateFrom}
-                  onChange={(e) => update('startDateFrom', e.target.value)}
-                  sx={{
-                    backgroundColor: '#fff',
-                    borderRadius: 1,
-                    '& .MuiOutlinedInput-root': {
-                      '&:hover fieldset': {
-                        borderColor: '#1976d2',
-                      },
-                    },
-                  }}
-                />
-              </Grid>
+          <Stack spacing={1}>
+            <Typography variant="subtitle2">Season</Typography>
+            <SeasonToggle {...controls} fullWidth />
+          </Stack>
+          <StatusSelect {...controls} />
+          <Stack spacing={2}>
+            <Typography variant="subtitle2">Dates</Typography>
+            <DateFields {...controls} />
+          </Stack>
 
-              <Grid size={{ xs: 12, sm: 4 }}>
-                <TextField
-                  type="date"
-                  label="Start Date To"
-                  fullWidth
-                  InputLabelProps={{ shrink: true }}
-                  value={filters.startDateTo}
-                  onChange={(e) => update('startDateTo', e.target.value)}
-                  sx={{
-                    backgroundColor: '#fff',
-                    borderRadius: 1,
-                    '& .MuiOutlinedInput-root': {
-                      '&:hover fieldset': {
-                        borderColor: '#1976d2',
-                      },
-                    },
-                  }}
-                />
-              </Grid>
-
-              <Grid size={{ xs: 12, sm: 4 }}>
-                <TextField
-                  type="date"
-                  label="Application Deadline (≤)"
-                  fullWidth
-                  InputLabelProps={{ shrink: true }}
-                  value={filters.deadlineBefore}
-                  onChange={(e) => update('deadlineBefore', e.target.value)}
-                  sx={{
-                    backgroundColor: '#fff',
-                    borderRadius: 1,
-                    '& .MuiOutlinedInput-root': {
-                      '&:hover fieldset': {
-                        borderColor: '#1976d2',
-                      },
-                    },
-                  }}
-                />
-              </Grid>
-            </Grid>
-          </Box>
-        </Grid>
-      </Grid>
-    </Paper>
+          <Stack direction="row" spacing={1.5}>
+            <Button
+              fullWidth
+              variant="outlined"
+              color="inherit"
+              disabled={active === 0}
+              onClick={() => onChange({ ...defaultFilters, query: filters.query, sortOrder: filters.sortOrder })}
+            >
+              Clear filters
+            </Button>
+            <Button fullWidth variant="contained" onClick={() => setDrawerOpen(false)}>
+              Show {resultCount} {resultCount === 1 ? 'school' : 'schools'}
+            </Button>
+          </Stack>
+        </Stack>
+      </Drawer>
+    </>
   );
 }
