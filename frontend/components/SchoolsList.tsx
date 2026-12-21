@@ -1,28 +1,17 @@
 'use client';
 
-import { useState, useMemo } from 'react';
-import Grid from '@mui/material/Grid';
-import Card from '@mui/material/Card';
-import CardHeader from '@mui/material/CardHeader';
-import CardContent from '@mui/material/CardContent';
-import Typography from '@mui/material/Typography';
-import Link from '@mui/material/Link';
+import { Fragment, useMemo, useState } from 'react';
 import Box from '@mui/material/Box';
-import Accordion from '@mui/material/Accordion';
-import AccordionSummary from '@mui/material/AccordionSummary';
-import AccordionDetails from '@mui/material/AccordionDetails';
-import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
-import Chip from '@mui/material/Chip';
-import {
-  LocationOn,
-  CalendarToday,
-  EventAvailable,
-  EventBusy,
-  Description
-} from '@mui/icons-material';
-import Filter, { Filters } from '@/components/Filter';
+import Button from '@mui/material/Button';
+import CircularProgress from '@mui/material/CircularProgress';
+import Divider from '@mui/material/Divider';
+import Stack from '@mui/material/Stack';
+import Typography from '@mui/material/Typography';
+import { ExpandMore, SwapVert } from '@mui/icons-material';
+import Filter, { activeFilterCount, defaultFilters, Filters } from '@/components/Filter';
+import SchoolRow, { SchoolItem } from '@/components/SchoolRow';
+import { formatMonth, parseDate, registrationStatus, season, todayMs } from '@/lib/schools';
 import { School } from '@/types/school';
-import { CircularProgress } from '@mui/material';
 
 type Props = {
   initialSchools: School[];
@@ -30,286 +19,205 @@ type Props = {
   error?: string | null;
 };
 
+type Group = { key: string; title: string; items: SchoolItem[] };
+
+/** Sorts by start date and groups by start month; schools without dates come last. */
+function groupByMonth(items: SchoolItem[], order: Filters['sortOrder']): Group[] {
+  const dated = items.filter((item) => !isNaN(item.start));
+  dated.sort((a, b) => (order === 'asc' ? a.start - b.start : b.start - a.start));
+
+  const groups: Group[] = [];
+  for (const item of dated) {
+    const title = formatMonth(item.start);
+    const last = groups[groups.length - 1];
+    if (last?.title === title) last.items.push(item);
+    else groups.push({ key: title, title, items: [item] });
+  }
+
+  const undated = items.filter((item) => isNaN(item.start));
+  if (undated.length > 0) groups.push({ key: 'undated', title: 'Dates not announced', items: undated });
+  return groups;
+}
+
+function GroupList({ groups, today }: { groups: Group[]; today: number }) {
+  return (
+    <Stack spacing={{ xs: 3, sm: 4 }}>
+      {groups.map((group) => (
+        <Box component="section" key={group.key} aria-labelledby={`month-${group.key}`}>
+          <Stack direction="row" spacing={1.5} sx={{ alignItems: 'baseline', mb: 1, px: { xs: 0.5, sm: 0 } }}>
+            <Typography id={`month-${group.key}`} variant="h2" sx={{ fontSize: { xs: '1.25rem', sm: '1.45rem' } }}>
+              {group.title}
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              {group.items.length} {group.items.length === 1 ? 'school' : 'schools'}
+            </Typography>
+          </Stack>
+          <Box
+            sx={{
+              bgcolor: 'background.paper',
+              border: 1,
+              borderColor: 'divider',
+              borderRadius: 2,
+              px: { xs: 1.5, sm: 3 },
+            }}
+          >
+            {group.items.map((item, i) => (
+              <Fragment key={`${item.school.name}-${item.school.start_date}-${i}`}>
+                {i > 0 && <Divider />}
+                <SchoolRow item={item} today={today} />
+              </Fragment>
+            ))}
+          </Box>
+        </Box>
+      ))}
+    </Stack>
+  );
+}
+
 export default function SchoolsList({ initialSchools, loading, error }: Props) {
-  const [filters, setFilters] = useState<Filters>({
-    name: '',
-    registrationStatus: 'all', // Changed default to 'all'
-    startDateFrom: '',
-    startDateTo: '',
-    deadlineBefore: '',
-    sortOrder: 'asc',
-  });
+  const [filters, setFilters] = useState<Filters>(defaultFilters);
+  const [showPast, setShowPast] = useState(false);
+  const [today] = useState(todayMs);
 
-  const formatDate = (raw?: string) => {
-    if (!raw) return 'N/A';
-    const iso = raw.split('T')[0];
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return raw;
+  const items = useMemo<SchoolItem[]>(
+    () =>
+      initialSchools.map((school) => ({
+        school,
+        start: parseDate(school.start_date),
+        end: parseDate(school.end_date),
+        deadline: parseDate(school.application_deadline),
+        season: season(school),
+        status: registrationStatus(school),
+      })),
+    [initialSchools],
+  );
 
-    // Format as "Jan 20, 2026"
-    const date = new Date(iso);
-    return date.toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric'
-    });
-  };
+  const { upcoming, past, upcomingTotal } = useMemo(() => {
+    const query = filters.query.trim().toLowerCase();
+    const from = filters.startDateFrom ? parseDate(filters.startDateFrom) : -Infinity;
+    const to = filters.startDateTo ? parseDate(filters.startDateTo) : Infinity;
+    const deadlineLimit = parseDate(filters.deadlineBefore);
+    const lastDay = (item: SchoolItem) => (isNaN(item.end) ? item.start : item.end);
 
-  const getStatusColor = (status: string) => {
-    const statusLower = status.toLowerCase();
-    if (statusLower === 'open') return 'success';
-    if (statusLower === 'closed') return 'error';
-    return 'default';
-  };
-
-  const filtered = useMemo(() => {
-    const toMs = (s: string) => (s ? new Date(s).getTime() : NaN);
-    const hasName = filters.name.trim().length > 0;
-    const nameLC = filters.name.toLowerCase();
-    // FIXED: Only filter by status if it's not empty AND not 'all'
-    const hasStatus = filters.registrationStatus !== '' && filters.registrationStatus !== 'all';
-    const hasFrom = filters.startDateFrom !== '';
-    const hasTo = filters.startDateTo !== '';
-    const hasDeadline = filters.deadlineBefore !== '';
-
-    const result = initialSchools.filter((sch) => {
-      if (hasName && !sch.name.toLowerCase().includes(nameLC)) return false;
-
-      // FIXED: Only filter by status when it's not 'all'
-      if (hasStatus && sch.registration_status.toLowerCase() !== filters.registrationStatus.toLowerCase()) {
-        return false;
+    const matches = items.filter((item) => {
+      const { school } = item;
+      if (query && !`${school.name} ${school.venue}`.toLowerCase().includes(query)) return false;
+      if (filters.season !== 'all' && item.season !== filters.season) return false;
+      if (filters.status !== 'all' && item.status !== filters.status) return false;
+      if (filters.startDateFrom || filters.startDateTo) {
+        if (isNaN(item.start) || item.start > to || lastDay(item) < from) return false;
       }
-
-      if (hasFrom || hasTo) {
-        const start = toMs(sch.start_date);
-        const end = toMs(sch.end_date);
-        const from = hasFrom ? toMs(filters.startDateFrom) : -Infinity;
-        const to = hasTo ? toMs(filters.startDateTo) : Infinity;
-        if (isNaN(start) || isNaN(end)) return false;
-        if (start > to || end < from) return false;
-      }
-
-      if (hasDeadline) {
-        if (!sch.application_deadline) return true;
-        const deadline = toMs(sch.application_deadline);
-        const limit = toMs(filters.deadlineBefore);
-        if (isNaN(deadline) || isNaN(limit)) return false;
-        if (deadline > limit) return false;
-      }
-
+      if (!isNaN(deadlineLimit) && !isNaN(item.deadline) && item.deadline > deadlineLimit) return false;
       return true;
     });
 
-    return result.sort((a, b) => {
-      const aMs = toMs(a.start_date);
-      const bMs = toMs(b.start_date);
-      if (isNaN(aMs)) return 1;
-      if (isNaN(bMs)) return -1;
-      return filters.sortOrder === 'asc' ? aMs - bMs : bMs - aMs;
-    });
-  }, [initialSchools, filters]);
+    const isPast = (item: SchoolItem) => lastDay(item) < today;
+    return {
+      upcoming: matches.filter((item) => !isPast(item)),
+      past: matches.filter(isPast),
+      upcomingTotal: items.filter((item) => !isPast(item)).length,
+    };
+  }, [items, filters, today]);
+
+  const upcomingGroups = useMemo(() => groupByMonth(upcoming, filters.sortOrder), [upcoming, filters.sortOrder]);
+  const pastGroups = useMemo(
+    () => (showPast ? groupByMonth(past, filters.sortOrder === 'asc' ? 'desc' : 'asc') : []),
+    [past, showPast, filters.sortOrder],
+  );
 
   if (loading) {
     return (
-      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 400 }}>
-        <CircularProgress size={60} />
+      <Box sx={{ display: 'flex', justifyContent: 'center', py: 12 }}>
+        <CircularProgress aria-label="Loading schools" />
       </Box>
     );
   }
 
   if (error) {
     return (
-      <Box sx={{ p: 4, textAlign: 'center' }}>
-        <Typography color="error" variant="h6">
-          Error: {error}
+      <Box sx={{ py: 8, textAlign: 'center' }}>
+        <Typography variant="h6" component="p">The list of schools could not be loaded.</Typography>
+        <Typography color="text.secondary" sx={{ mt: 1 }}>
+          {error}. Reload the page to try again.
         </Typography>
       </Box>
     );
   }
 
-  if (initialSchools.length === 0) {
-    return (
-      <Box sx={{ p: 4, textAlign: 'center' }}>
-        <Typography variant="h6" color="text.secondary">
-          No schools data available.
-        </Typography>
-      </Box>
-    );
-  }
+  const narrowed = filters.query !== '' || activeFilterCount(filters) > 0;
 
   return (
-    <Box>
-      <Filter filters={filters} onChange={setFilters} />
-
+    <>
       <Box
         sx={{
-          mt: 3,
-          mb: 2,
-          p: 2,
-          backgroundColor: '#1a1a1a',
-          borderRadius: 2,
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: 2
+          position: 'sticky',
+          top: 0,
+          zIndex: 10,
+          mx: { xs: -2, sm: -3 },
+          px: { xs: 2, sm: 3 },
+          py: 1.5,
+          bgcolor: 'color-mix(in srgb, var(--mui-palette-background-default) 92%, transparent)',
+          backdropFilter: 'blur(8px)',
+          borderBottom: 1,
+          borderColor: 'divider',
         }}
       >
-        <Typography variant="body1" fontWeight={500}>
-          Showing <strong style={{ color: '#1e88e5' }}>{filtered.length}</strong> of{' '}
-          <strong>{initialSchools.length}</strong> schools
-        </Typography>
-        {filters.name && (
-          <Chip
-            label={`Filtered by: "${filters.name}"`}
-            onDelete={() => setFilters({ ...filters, name: '' })}
-            color="primary"
-            variant="outlined"
-            size="small"
-          />
-        )}
+        <Filter filters={filters} onChange={setFilters} resultCount={upcoming.length} />
       </Box>
 
-      {filtered.length === 0 ? (
-        <Box
-          sx={{
-            p: 6,
-            textAlign: 'center',
-            backgroundColor: '#1a1a1a',
-            borderRadius: 2,
-            border: '1px solid #2a2a2a'
-          }}
+      <Stack
+        direction="row"
+        spacing={1}
+        sx={{ alignItems: 'center', mt: 2.5, mb: 2, minHeight: 32 }}
+      >
+        <Typography color="text.secondary" aria-live="polite" sx={{ flex: 1 }}>
+          {narrowed
+            ? `${upcoming.length} of ${upcomingTotal} match`
+            : `${upcomingTotal} upcoming schools`}
+        </Typography>
+        {narrowed && (
+          <Button size="small" onClick={() => setFilters({ ...defaultFilters, sortOrder: filters.sortOrder })}>
+            Clear all
+          </Button>
+        )}
+        <Button
+          size="small"
+          color="inherit"
+          startIcon={<SwapVert />}
+          onClick={() => setFilters({ ...filters, sortOrder: filters.sortOrder === 'asc' ? 'desc' : 'asc' })}
+          sx={{ color: 'text.secondary', whiteSpace: 'nowrap' }}
         >
-          <Typography variant="h6" color="text.secondary" gutterBottom>
-            No schools found matching your criteria
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
-            Try adjusting your filters to see more results
+          {filters.sortOrder === 'asc' ? 'Soonest first' : 'Latest first'}
+        </Button>
+      </Stack>
+
+      {upcomingGroups.length > 0 ? (
+        <GroupList groups={upcomingGroups} today={today} />
+      ) : (
+        <Box sx={{ py: 6, textAlign: 'center', border: '1px dashed', borderColor: 'divider', borderRadius: 2 }}>
+          <Typography variant="h6" component="p">No upcoming schools match these filters</Typography>
+          <Typography color="text.secondary" sx={{ mt: 0.5 }}>
+            Widen the dates or clear the filters to see more.
           </Typography>
         </Box>
-      ) : (
-        <Grid container spacing={3}>
-          {filtered.map((sch, i) => (
-            <Grid key={i} size={{ xs: 12, sm: 6, md: 4 }}>
-              <Card
-                elevation={0}
-                sx={{
-                  height: '100%',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  backgroundColor: '#fff',
-                  borderRadius: 3,
-                  border: '1px solid #e0e0e0',
-                  transition: 'all 0.3s ease',
-                  '&:hover': {
-                    transform: 'translateY(-4px)',
-                    boxShadow: '0 8px 24px rgba(30, 136, 229, 0.15)',
-                    borderColor: '#1e88e5',
-                  }
-                }}
-              >
-                <CardHeader
-                  title={
-                    <Link
-                      href={sch.link}
-                      target="_blank"
-                      rel="noopener"
-                      sx={{
-                        color: '#000',
-                        fontWeight: 600,
-                        fontSize: '1.1rem',
-                        textDecoration: 'none',
-                        '&:hover': {
-                          color: '#1e88e5',
-                          textDecoration: 'underline'
-                        }
-                      }}
-                    >
-                      {sch.name}
-                    </Link>
-                  }
-                  action={
-                    <Chip
-                      label={sch.registration_status}
-                      color={getStatusColor(sch.registration_status)}
-                      size="small"
-                      icon={
-                        sch.registration_status.toLowerCase() === 'open'
-                          ? <EventAvailable />
-                          : <EventBusy />
-                      }
-                    />
-                  }
-                  sx={{
-                    pb: 1,
-                    '& .MuiCardHeader-action': {
-                      marginTop: 0
-                    }
-                  }}
-                />
-                <CardContent sx={{ flexGrow: 1, pt: 1 }}>
-                  <Box sx={{ mb: 2 }}>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
-                      <LocationOn sx={{ fontSize: 18, color: '#666' }} />
-                      <Typography variant="body2" color="#000" fontWeight={500}>
-                        {sch.venue || 'Venue TBD'}
-                      </Typography>
-                    </Box>
-
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
-                      <CalendarToday sx={{ fontSize: 18, color: '#666' }} />
-                      <Typography variant="body2" color="#555">
-                        {formatDate(sch.start_date)} – {formatDate(sch.end_date)}
-                      </Typography>
-                    </Box>
-
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                      <EventAvailable sx={{ fontSize: 18, color: '#666' }} />
-                      <Typography variant="body2" color="#555">
-                        <strong>Deadline:</strong> {formatDate(sch.application_deadline)}
-                      </Typography>
-                    </Box>
-                  </Box>
-
-                  {sch.description && (
-                    <Accordion
-                      sx={{
-                        mt: 2,
-                        backgroundColor: '#f5f5f5',
-                        '&:before': { display: 'none' },
-                        boxShadow: 'none',
-                        border: '1px solid #e0e0e0',
-                        borderRadius: '6px !important'
-                      }}
-                    >
-                      <AccordionSummary
-                        expandIcon={<ExpandMoreIcon sx={{ color: '#666' }} />}
-                        sx={{
-                          minHeight: 40,
-                          '& .MuiAccordionSummary-content': {
-                            margin: '8px 0',
-                          }
-                        }}
-                      >
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                          <Description sx={{ fontSize: 18, color: '#666' }} />
-                          <Typography variant="body2" fontWeight={600} color="#000">
-                            Description
-                          </Typography>
-                        </Box>
-                      </AccordionSummary>
-                      <AccordionDetails sx={{ pt: 2 }}>
-                        <Typography variant="body2" color="#333" sx={{ lineHeight: 1.6 }}>
-                          {sch.description}
-                        </Typography>
-                      </AccordionDetails>
-                    </Accordion>
-                  )}
-                </CardContent>
-              </Card>
-            </Grid>
-          ))}
-        </Grid>
       )}
-    </Box>
+
+      {past.length > 0 && (
+        <Box sx={{ mt: 5 }}>
+          <Button
+            color="inherit"
+            onClick={() => setShowPast((open) => !open)}
+            aria-expanded={showPast}
+            endIcon={
+              <ExpandMore sx={{ transition: 'transform 200ms', transform: showPast ? 'rotate(180deg)' : 'none' }} />
+            }
+            sx={{ color: 'text.secondary', mb: 2 }}
+          >
+            {showPast ? 'Hide' : 'Show'} {past.length} past {past.length === 1 ? 'school' : 'schools'}
+          </Button>
+          {showPast && <GroupList groups={pastGroups} today={today} />}
+        </Box>
+      )}
+    </>
   );
 }
