@@ -1,34 +1,55 @@
 "use client";
 import { createTheme } from "@mui/material/styles";
 
-export const colors = {
-  ink: "#1B2230",
-  muted: "#5E6878",
-  line: "#DDE2E8",
-  background: "#F4F6F8",
-  paper: "#FFFFFF",
-  glacier: "#1F4F7A",
-};
+type SeasonSwatch = { tile: string; text: string; accent: string };
+type SeasonPalette = { summer: SeasonSwatch; winter: SeasonSwatch; none: SeasonSwatch };
 
-/** Date tile colours per season: summer sun and winter glacier. */
-export const seasonColors = {
-  summer: { tile: "#FCEFD6", text: "#7A4A00", accent: "#E99A1C" },
-  winter: { tile: "#E2EDF7", text: "#1F4F7A", accent: "#3D7BB0" },
-  none: { tile: "#ECEFF2", text: "#5E6878", accent: "#A3ACB8" },
-};
+declare module "@mui/material/styles" {
+  interface Palette {
+    season: SeasonPalette;
+  }
+  interface PaletteOptions {
+    season?: SeasonPalette;
+  }
+}
 
 const displayFont = "var(--font-display), system-ui, sans-serif";
 
 const theme = createTheme({
-  palette: {
-    mode: "light",
-    primary: { main: colors.glacier },
-    success: { main: "#1F7A4D" },
-    error: { main: "#A8423A" },
-    warning: { main: "#A35F00" },
-    background: { default: colors.background, paper: colors.paper },
-    text: { primary: colors.ink, secondary: colors.muted },
-    divider: colors.line,
+  cssVariables: { colorSchemeSelector: "class" },
+  colorSchemes: {
+    light: {
+      palette: {
+        primary: { main: "#1F4F7A" },
+        success: { main: "#1F7A4D" },
+        error: { main: "#A8423A" },
+        warning: { main: "#A35F00" },
+        background: { default: "#F4F6F8", paper: "#FFFFFF" },
+        text: { primary: "#1B2230", secondary: "#5E6878" },
+        divider: "#DDE2E8",
+        season: {
+          summer: { tile: "#FCEFD6", text: "#7A4A00", accent: "#E99A1C" },
+          winter: { tile: "#E2EDF7", text: "#1F4F7A", accent: "#3D7BB0" },
+          none: { tile: "#ECEFF2", text: "#5E6878", accent: "#A3ACB8" },
+        },
+      },
+    },
+    dark: {
+      palette: {
+        primary: { main: "#8DB8E8" },
+        success: { main: "#4CC38A" },
+        error: { main: "#E57B72" },
+        warning: { main: "#E3A33B" },
+        background: { default: "#10151D", paper: "#18202B" },
+        text: { primary: "#E6EAF0", secondary: "#9AA4B2" },
+        divider: "#2A3441",
+        season: {
+          summer: { tile: "#3A2A10", text: "#F5C776", accent: "#E99A1C" },
+          winter: { tile: "#142C44", text: "#A9CBEE", accent: "#6FA6DA" },
+          none: { tile: "#222B36", text: "#9AA4B2", accent: "#6B7685" },
+        },
+      },
+    },
   },
 
   typography: {
@@ -51,26 +72,28 @@ const theme = createTheme({
     },
     MuiOutlinedInput: {
       styleOverrides: {
-        root: {
-          backgroundColor: colors.paper,
-          "& .MuiOutlinedInput-notchedOutline": { borderColor: colors.line },
-        },
+        root: ({ theme }) => ({
+          backgroundColor: (theme.vars || theme).palette.background.paper,
+          "& .MuiOutlinedInput-notchedOutline": { borderColor: (theme.vars || theme).palette.divider },
+        }),
       },
     },
     MuiToggleButton: {
       styleOverrides: {
-        root: {
-          textTransform: "none",
-          fontWeight: 600,
-          color: colors.muted,
-          borderColor: colors.line,
-          backgroundColor: colors.paper,
-          gap: 6,
-          "&.Mui-selected": {
-            backgroundColor: colors.ink,
-            color: colors.paper,
-            "&:hover": { backgroundColor: colors.ink },
-          },
+        root: ({ theme }) => {
+          const palette = (theme.vars || theme).palette;
+          return {
+            textTransform: "none",
+            fontWeight: 600,
+            gap: 6,
+            color: palette.text.secondary,
+            borderColor: palette.divider,
+            backgroundColor: palette.background.paper,
+            "&.Mui-selected, &.Mui-selected:hover": {
+              backgroundColor: palette.text.primary,
+              color: palette.background.paper,
+            },
+          };
         },
       },
     },

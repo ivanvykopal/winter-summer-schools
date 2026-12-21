@@ -9,7 +9,6 @@ import Link from '@mui/material/Link';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { AcUnit, ExpandMore, OpenInNew, Place, Schedule, WbSunny } from '@mui/icons-material';
-import { colors, seasonColors } from '@/app/theme';
 import {
   daysBetween,
   formatDate,
@@ -31,7 +30,7 @@ export type SchoolItem = {
 };
 
 function DateTile({ start, season }: { start: number; season: Season | null }) {
-  const palette = seasonColors[season ?? 'none'];
+  const palette = `season.${season ?? 'none'}`;
   const SeasonIcon = season === 'summer' ? WbSunny : AcUnit;
   return (
     <Box
@@ -41,8 +40,8 @@ function DateTile({ start, season }: { start: number; season: Season | null }) {
         flexShrink: 0,
         alignSelf: 'flex-start',
         borderRadius: 1.5,
-        bgcolor: palette.tile,
-        color: palette.text,
+        bgcolor: `${palette}.tile`,
+        color: `${palette}.text`,
         textAlign: 'center',
         py: { xs: 1, sm: 1.25 },
       }}
@@ -55,7 +54,7 @@ function DateTile({ start, season }: { start: number; season: Season | null }) {
       <Typography sx={{ fontSize: 13, fontWeight: 600, mt: 0.5 }}>
         {isNaN(start) ? 'TBA' : formatShortMonth(start)}
       </Typography>
-      {season && <SeasonIcon sx={{ fontSize: 15, mt: 0.5, color: palette.accent }} />}
+      {season && <SeasonIcon sx={{ fontSize: 15, mt: 0.5, color: `${palette}.accent` }} />}
     </Box>
   );
 }
@@ -146,7 +145,7 @@ export default function SchoolRow({ item, today }: { item: SchoolItem; today: nu
               aria-expanded={expanded}
               aria-controls={descriptionId}
               onClick={() => setExpanded((open) => !open)}
-              sx={{ px: 1.5, bgcolor: colors.background }}
+              sx={{ px: 1.5, bgcolor: 'background.default' }}
             >
               About this school
             </Button>
@@ -167,7 +166,7 @@ export default function SchoolRow({ item, today }: { item: SchoolItem; today: nu
 
         {school.description && (
           <Collapse in={expanded} id={descriptionId}>
-            <Typography sx={{ mt: 1.5, maxWidth: '68ch', lineHeight: 1.65, fontSize: 15, color: colors.ink }}>
+            <Typography sx={{ mt: 1.5, maxWidth: '68ch', lineHeight: 1.65, fontSize: 15 }}>
               {school.description}
             </Typography>
           </Collapse>

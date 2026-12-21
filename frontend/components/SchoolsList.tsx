@@ -10,7 +10,6 @@ import Typography from '@mui/material/Typography';
 import { ExpandMore, SwapVert } from '@mui/icons-material';
 import Filter, { activeFilterCount, defaultFilters, Filters } from '@/components/Filter';
 import SchoolRow, { SchoolItem } from '@/components/SchoolRow';
-import { colors } from '@/app/theme';
 import { formatMonth, parseDate, registrationStatus, season, todayMs } from '@/lib/schools';
 import { School } from '@/types/school';
 
@@ -56,7 +55,8 @@ function GroupList({ groups, today }: { groups: Group[]; today: number }) {
           <Box
             sx={{
               bgcolor: 'background.paper',
-              border: `1px solid ${colors.line}`,
+              border: 1,
+              borderColor: 'divider',
               borderRadius: 2,
               px: { xs: 1.5, sm: 3 },
             }}
@@ -156,9 +156,10 @@ export default function SchoolsList({ initialSchools, loading, error }: Props) {
           mx: { xs: -2, sm: -3 },
           px: { xs: 2, sm: 3 },
           py: 1.5,
-          bgcolor: 'rgba(244, 246, 248, 0.92)',
+          bgcolor: 'color-mix(in srgb, var(--mui-palette-background-default) 92%, transparent)',
           backdropFilter: 'blur(8px)',
-          borderBottom: `1px solid ${colors.line}`,
+          borderBottom: 1,
+          borderColor: 'divider',
         }}
       >
         <Filter filters={filters} onChange={setFilters} resultCount={upcoming.length} />
@@ -193,7 +194,7 @@ export default function SchoolsList({ initialSchools, loading, error }: Props) {
       {upcomingGroups.length > 0 ? (
         <GroupList groups={upcomingGroups} today={today} />
       ) : (
-        <Box sx={{ py: 6, textAlign: 'center', border: `1px dashed ${colors.line}`, borderRadius: 2 }}>
+        <Box sx={{ py: 6, textAlign: 'center', border: '1px dashed', borderColor: 'divider', borderRadius: 2 }}>
           <Typography variant="h6" component="p">No upcoming schools match these filters</Typography>
           <Typography color="text.secondary" sx={{ mt: 0.5 }}>
             Widen the dates or clear the filters to see more.

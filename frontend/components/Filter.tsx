@@ -23,7 +23,6 @@ import {
   Tune,
   WbSunny,
 } from '@mui/icons-material';
-import { colors } from '@/app/theme';
 import type { RegistrationStatus, Season } from '@/lib/schools';
 
 export type Filters = {
@@ -143,7 +142,7 @@ export default function Filter({ filters, onChange, resultCount }: Props) {
             input: {
               startAdornment: (
                 <InputAdornment position="start">
-                  <Search sx={{ color: colors.muted }} />
+                  <Search sx={{ color: 'text.secondary' }} />
                 </InputAdornment>
               ),
               endAdornment: filters.query && (
@@ -166,7 +165,7 @@ export default function Filter({ filters, onChange, resultCount }: Props) {
             startIcon={<CalendarMonth />}
             aria-expanded={datesOpen}
             onClick={() => setDatesOpen((open) => !open)}
-            sx={datesActive ? undefined : { borderColor: colors.line, bgcolor: colors.paper }}
+            sx={datesActive ? undefined : { borderColor: 'divider', bgcolor: 'background.paper' }}
           >
             Dates
           </Button>
@@ -178,7 +177,7 @@ export default function Filter({ filters, onChange, resultCount }: Props) {
             color="inherit"
             startIcon={<Tune />}
             onClick={() => setDrawerOpen(true)}
-            sx={{ borderColor: colors.line, bgcolor: colors.paper, height: 40 }}
+            sx={{ borderColor: 'divider', bgcolor: 'background.paper', height: 40 }}
           >
             Filters
           </Button>
