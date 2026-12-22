@@ -8,6 +8,8 @@ jobs:
   run-script:
     runs-on: ubuntu-latest
     environment: Production
+    permissions:
+      contents: write # commit the updated CSV
 
     steps:
       - name: Checkout repository
@@ -43,3 +45,11 @@ jobs:
           git push origin HEAD
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  deploy:
+    needs: run-script
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml

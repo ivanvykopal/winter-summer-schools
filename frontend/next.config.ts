@@ -1,17 +1,13 @@
 import type { NextConfig } from "next";
 
+// GitHub Pages serves the site under the repository name.
+const basePath = "/winter-summer-schools";
+
 const nextConfig: NextConfig = {
-  rewrites: async () => {
-    return [
-      {
-        source: '/api/:path*',
-        destination:
-          process.env.NODE_ENV === 'development'
-            ? 'http://127.0.0.1:5328/api/:path*'
-            : '/api/',
-      },
-    ]
-  },
+  output: "export",
+  basePath,
+  // Next.js does not add basePath to fetch() URLs.
+  env: { NEXT_PUBLIC_BASE_PATH: basePath },
 };
 
 export default nextConfig;

@@ -15,7 +15,7 @@ export default function Home() {
   useEffect(() => {
     const loadSchoolsData = async () => {
       try {
-        const response = await fetch('/api/schools');
+        const response = await fetch(`${process.env.NEXT_PUBLIC_BASE_PATH}/schools.json`);
         if (!response.ok) {
           throw new Error(`Failed to fetch schools data: ${response.status}`);
         }
